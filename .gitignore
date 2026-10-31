@@ -7,3 +7,4 @@
 /storage/*.log
 .DS_Store
 /scripts/.nat-state
+/.phpunit.result.cache

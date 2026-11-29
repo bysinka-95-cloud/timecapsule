@@ -42,10 +42,20 @@ if (PHP_SAPI !== 'cli') {
     });
 }
 
-// Sessions are plain files in storage/sessions/.
+// Sessions live in the DynamoDB table SESSION_TABLE, so every server behind the load
+// balancer sees the same session. Credentials come from the instance role (no keys).
+// Without SESSION_TABLE (local / Docker) sessions stay as files in storage/sessions/.
 function start_session(): void
 {
-    session_save_path(ROOT_DIR . '/storage/sessions');
+    $table = config('SESSION_TABLE');
+    if ($table) {
+        Aws\DynamoDb\SessionHandler::fromClient(
+            new Aws\DynamoDb\DynamoDbClient(['region' => config('AWS_REGION', 'eu-central-1')]),
+            ['table_name' => $table]
+        )->register();
+    } else {
+        session_save_path(ROOT_DIR . '/storage/sessions');
+    }
     session_name('timecapsule_session');
     session_set_cookie_params([
         'httponly' => true,

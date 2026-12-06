@@ -38,7 +38,17 @@ function capsules_store(): void
         return;
     }
 
-    // 1. Save the attachment (if any).
+    // 1. A picture for the public wall is checked first (see moderation.php). If it is not
+    //    allowed or could not be checked, the capsule is still sealed, but as private.
+    $blocked = [];
+    if ($data['is_public'] && $upload !== null && str_starts_with($upload['mime'], 'image/')) {
+        $blocked = moderate_upload($upload);
+        if ($blocked !== []) {
+            $data['is_public'] = false;
+        }
+    }
+
+    // 2. Save the attachment (if any).
     $data['file_path'] = null;
     $data['file_name'] = null;
     $data['file_mime'] = null;
@@ -48,16 +58,22 @@ function capsules_store(): void
         $data['file_mime'] = $upload['mime'];
     }
 
-    // 2. Insert the row.
+    // 3. Insert the row.
     $data['user_id'] = (int) $user['id'];
     $capsule = capsule_create($data);
 
-    // 3. "Send" the confirmation e-mail. This is the slow part of the request (see mailer.php).
+    // 4. "Send" the confirmation e-mail. This is the slow part of the request (see mailer.php).
     $recipient = $capsule['recipient_email'] ?? $user['email'];
     $text = sprintf('Capsule "%s" was sealed for you until %s.', $capsule['title'], format_utc($capsule['open_at']));
     mail_send($capsule, $recipient, $text);
 
-    flash('success', 'Capsule sealed.');
+    if ($blocked === null) {
+        flash('error', 'Capsule sealed as private: the picture could not be checked, so it is not shown on the wall.');
+    } elseif ($blocked !== []) {
+        flash('error', 'Capsule sealed as private: the picture is not allowed on the wall (' . implode(', ', $blocked) . ').');
+    } else {
+        flash('success', 'Capsule sealed.');
+    }
     redirect('/capsules/' . $capsule['id']);
 }
 
